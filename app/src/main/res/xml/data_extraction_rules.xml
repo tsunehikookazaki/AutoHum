@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- AutoHumPrefs contains encrypted credentials. Do not back it up. -->
+        <exclude domain="sharedpref" path="AutoHumPrefs.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <!-- Do not transfer encrypted credentials without the Android Keystore key. -->
+        <exclude domain="sharedpref" path="AutoHumPrefs.xml" />
+    </device-transfer>
+</data-extraction-rules>
