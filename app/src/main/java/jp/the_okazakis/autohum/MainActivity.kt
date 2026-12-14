@@ -1,5 +1,6 @@
 package jp.the_okazakis.autohum
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Service
 import android.app.PendingIntent
@@ -147,10 +148,15 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
     }
 
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
     private fun registerStopReceiver() {
         val filter = IntentFilter(AutoHumForegroundService.ACTION_STOP_BROADCAST)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(stopReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(stopReceiver, filter)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(stopReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(stopReceiver, filter)
+        }
     }
 
     private fun stopAutoHum(reason: String) {
@@ -221,7 +227,7 @@ class MainActivity : Activity() {
         rootPage.addView(modeGroup)
         when(mode) { "FORCE_ON" -> forceOn.isChecked = true; "FORCE_OFF" -> forceOff.isChecked = true; else -> auto.isChecked = true }
         rootPage.addView(section("機器の状態"))
-        powerText = label("Tapo P110M：接続状態を確認してください", 16, true)
+        powerText = label("Tapo P110M：未接続", 16, true)
         statusText = label("SwitchBot：温湿度計未選択", 14, false)
         tapoStatusView = label("Tapo接続状態：未確認", 14, false)
         tapoSwitchStateView = label("Tapo電源状態：不明", 14, true)
@@ -339,7 +345,7 @@ class MainActivity : Activity() {
         page.addView(fieldColumn("APIトークン", tokenField)); page.addView(fieldColumn("シークレット", secretField))
         page.addView(actionButton("SwitchBot情報を保存") { saveSwitchBotCredentials() })
         page.addView(section("Tapo P110M設定"))
-        tapoIpField = EditText(this).apply { setSingleLine(true); textSize = 16f; hint = "例：192.168.9.113"; setText(prefs.getString("tapo_ip", "192.168.9.113")); inputType = InputType.TYPE_CLASS_TEXT }
+        tapoIpField = EditText(this).apply { setSingleLine(true); textSize = 16f; hint = "TapoのIPアドレスを入力"; setText(prefs.getString("tapo_ip", "") ?: ""); inputType = InputType.TYPE_CLASS_TEXT }
         tapoEmailField = EditText(this).apply { setSingleLine(true); textSize = 16f; hint = "Tapoアカウントのメールアドレス"; setText(readSecret("tapo_email")); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS }
         tapoPasswordField = secretInput().apply { hint = "Tapoアカウントのパスワード"; if (readSecret("tapo_password").isNotEmpty()) { setText("********"); tapoPasswordIsMask = true }; setOnFocusChangeListener { _, focus -> if (focus && tapoPasswordIsMask) { setText(""); tapoPasswordIsMask = false } } }
         page.addView(fieldColumn("IPアドレス", tapoIpField)); page.addView(fieldColumn("メールアドレス", tapoEmailField)); page.addView(fieldColumn("パスワード", tapoPasswordField))
@@ -452,14 +458,21 @@ class MainActivity : Activity() {
 
 
     private fun testTapoConnection() {
-        val ip = prefs.getString("tapo_ip", "192.168.9.113") ?: "192.168.9.113"
+        val ip = prefs.getString("tapo_ip", "") ?: ""
         val email = readSecret("tapo_email")
         val password = readSecret("tapo_password")
+        if (ip.isBlank()) {
+            Toast.makeText(this, "先にTapoのIPアドレスを入力して保存してください", Toast.LENGTH_LONG).show()
+            tapoStatusView.text = "Tapo接続状態：未設定（IPアドレスを設定してください）"
+            refreshRetryButtonColor()
+            return
+        }
         if (email.isBlank() || password.isBlank()) {
             Toast.makeText(this, "先にTapo情報を入力して暗号化保存してください", Toast.LENGTH_LONG).show()
             return
         }
         tapoStatusView.text = "Tapo接続状態：接続中..."
+        refreshRetryButtonColor()
         tapoSwitchStateView.text = "Tapo電源状態：確認中..."
         tapoPowerView.text = "瞬間消費電力：取得中..."
         networkExecutor.execute {
@@ -505,7 +518,7 @@ class MainActivity : Activity() {
         manualStopHandler.removeCallbacksAndMessages(null)
         manualStopHandler.postDelayed({
             if (!manualTapoStop) return@postDelayed
-            val ip = prefs.getString("tapo_ip", "192.168.9.113") ?: "192.168.9.113"
+            val ip = prefs.getString("tapo_ip", "") ?: ""
             val email = readSecret("tapo_email")
             val password = readSecret("tapo_password")
             networkExecutor.execute {
@@ -569,7 +582,7 @@ class MainActivity : Activity() {
 
     private fun pollWaterPower() {
         if (!waterMonitorRunning) return
-        val ip = prefs.getString("tapo_ip", "192.168.9.113") ?: "192.168.9.113"
+        val ip = prefs.getString("tapo_ip", "") ?: ""
         val email = readSecret("tapo_email")
         val password = readSecret("tapo_password")
         val threshold = prefs.getString("water_empty_threshold_w", "10")?.toDoubleOrNull()
@@ -907,7 +920,7 @@ class MainActivity : Activity() {
             communicationAlertIssued = true
             speakAlert(2)
         }
-        val ip = prefs.getString("tapo_ip", "192.168.9.113") ?: "192.168.9.113"
+        val ip = prefs.getString("tapo_ip", "") ?: ""
         val email = readSecret("tapo_email")
         val password = readSecret("tapo_password")
         networkExecutor.execute {
@@ -979,16 +992,20 @@ class MainActivity : Activity() {
     }
 
     private fun startupConnectTapoAndStart() {
-        val ip = prefs.getString("tapo_ip", "192.168.9.113") ?: "192.168.9.113"
+        val ip = prefs.getString("tapo_ip", "") ?: ""
         val email = readSecret("tapo_email")
         val password = readSecret("tapo_password")
-        if (email.isBlank() || password.isBlank() || email == "********") {
+        if (ip.isBlank() || email.isBlank() || password.isBlank() || email == "********") {
             startupInProgress = false
             mainHandler.post {
-                tapoStatusView.text = "Tapo接続状態：未設定（設定値入力からメールアドレス/パスワードを保存してください）"
+                val detail = when {
+                    ip.isBlank() -> "IPアドレスを設定してください"
+                    else -> "設定値入力からメールアドレス/パスワードを保存してください"
+                }
+                tapoStatusView.text = "Tapo接続状態：未設定（$detail）"
                 refreshRetryButtonColor()
             }
-            recordCommunicationFailure("Tapo設定が未入力です")
+            recordCommunicationFailure(if (ip.isBlank()) "Tapo IPアドレスが未設定です" else "Tapo設定が未入力です")
             return
         }
         networkExecutor.execute {
@@ -1143,7 +1160,7 @@ class MainActivity : Activity() {
 
     private fun runHumidityControlCycle() {
         if (!humidityControlRunning) return
-        val ip = prefs.getString("tapo_ip", "192.168.9.113") ?: "192.168.9.113"
+        val ip = prefs.getString("tapo_ip", "") ?: ""
         val email = readSecret("tapo_email")
         val password = readSecret("tapo_password")
         val meterId = selectedMeterId
@@ -1358,7 +1375,7 @@ class MainActivity : Activity() {
     private fun renderDemoState() {
         tempText.text = "温度\n--.- ℃"
         humidityText.text = "湿度\n-- %"
-        powerText.text = "Tapo P110M：接続待ち"
+        powerText.text = "Tapo P110M：未接続"
     }
 
     private fun saveThresholds() {
@@ -1393,6 +1410,17 @@ class MainActivity : Activity() {
         val switchBotConnected = statusText.text.toString().contains("接続成功")
         val tapoConnected = tapoStatusView.text.toString().contains("接続成功")
         updateRetryButtonColor(switchBotConnected && tapoConnected)
+        updatePowerText()
+    }
+
+    private fun updatePowerText() {
+        if (!::powerText.isInitialized || !::tapoStatusView.isInitialized) return
+        val tapoText = tapoStatusView.text.toString()
+        powerText.text = when {
+            tapoText.contains("接続成功") -> "Tapo P110M：接続成功"
+            tapoText.contains("接続失敗") -> "Tapo P110M：接続失敗"
+            else -> "Tapo P110M：未接続"
+        }
     }
 
     private fun actionButton(text: String, color: Int = 0xFFD4145A.toInt(), onClick: () -> Unit): Button =
