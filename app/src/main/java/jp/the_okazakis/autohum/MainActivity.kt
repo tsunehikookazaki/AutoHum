@@ -173,10 +173,15 @@ class MainActivity : Activity() {
         mainHandler.removeCallbacksAndMessages(null)
         tts?.stop()
         stopService(Intent(this, AutoHumForegroundService::class.java))
+        if (::statusText.isInitialized) statusText.text = "SwitchBot：停止中"
+        if (::tapoStatusView.isInitialized) tapoStatusView.text = "Tapo接続状態：停止中"
         if (::humidityControlStatusView.isInitialized) humidityControlStatusView.text = "AutoHum：停止中（$reason）"
         if (::waterMonitorStatusView.isInitialized) waterMonitorStatusView.text = "水切れ監視：停止中"
         if (::stopAutoHumButton.isInitialized) stopAutoHumButton.text = "AutoHum停止中"
-        if (::retryConnectionButton.isInitialized) retryConnectionButton.isEnabled = false
+        if (::retryConnectionButton.isInitialized) {
+            retryConnectionButton.isEnabled = true
+            updateRetryButtonColor(false)
+        }
         Toast.makeText(this, "AutoHumを停止しました", Toast.LENGTH_SHORT).show()
     }
 
@@ -235,6 +240,12 @@ class MainActivity : Activity() {
         rootPage.addView(powerText); rootPage.addView(tapoStatusView); rootPage.addView(tapoSwitchStateView); rootPage.addView(tapoPowerView); rootPage.addView(statusText)
         rootPage.addView(section("湿度自動制御"))
         retryConnectionButton = actionButton("接続・制御を再試行") {
+            autoHumStopped = false
+            startupInProgress = false
+            prefs.edit().putBoolean("autohum_stopped", false).apply()
+            if (::stopAutoHumButton.isInitialized) stopAutoHumButton.text = "AutoHumを停止"
+            updateRetryButtonColor(false)
+            startAutoHumForegroundService()
             showControlStartedNotification()
             startAutomaticStartup()
         }
@@ -1407,6 +1418,11 @@ class MainActivity : Activity() {
 
     private fun refreshRetryButtonColor() {
         if (!::retryConnectionButton.isInitialized || !::statusText.isInitialized || !::tapoStatusView.isInitialized) return
+        if (autoHumStopped) {
+            updateRetryButtonColor(false)
+            updatePowerText()
+            return
+        }
         val switchBotConnected = statusText.text.toString().contains("接続成功")
         val tapoConnected = tapoStatusView.text.toString().contains("接続成功")
         updateRetryButtonColor(switchBotConnected && tapoConnected)
