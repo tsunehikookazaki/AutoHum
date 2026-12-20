@@ -189,20 +189,19 @@ class MainActivity : Activity() {
 
     private fun buildMainScreen() {
         showingSettings = false
-        val scroll = ScrollView(this)
-        rootPage = LinearLayout(this).apply {
+        val rootLayout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 18, 20, 24)
             setBackgroundColor(0xFFFAF7FC.toInt())
         }
-        scroll.addView(rootPage)
-        applySystemBarInsets(scroll)
-        setContentView(scroll)
-        configureSystemBars()
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.setPadding(dp(14), dp(10), dp(8), dp(10))
-        top.setBackgroundColor(0xFF6200EE.toInt())
-        top.addView(label(getString(R.string.app_title, getString(R.string.app_name), getString(R.string.app_version)), 22, true).apply { setTextColor(0xFFFFFFFF.toInt()) }, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(0xFF6200EE.toInt())
+            setPadding(dp(14), dp(10), dp(8), dp(10))
+        }
+        val titleText = getString(R.string.app_title, getString(R.string.app_name), getString(R.string.app_version))
+        top.addView(label(titleText, 22, true).apply { setTextColor(0xFFFFFFFF.toInt()) }, LinearLayout.LayoutParams(0, -2, 1f))
         val menuButton = Button(this).apply {
             text = "⋮"; textSize = 24f; minWidth = dp(48); isAllCaps = false
             setTextColor(0xFFFFFFFF.toInt())
@@ -210,7 +209,23 @@ class MainActivity : Activity() {
             setOnClickListener { showSettingsMenu(this) }
         }
         top.addView(menuButton)
-        rootPage.addView(top)
+        rootLayout.addView(top)
+
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        rootPage = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 18, 20, 24)
+            setBackgroundColor(0xFFFAF7FC.toInt())
+        }
+        scroll.addView(rootPage)
+        rootLayout.addView(scroll)
+
+        applySystemBarInsets(scroll, top)
+        setContentView(rootLayout)
+        configureSystemBars()
+
         rootPage.addView(label("加湿器自動管理", 13, false))
         val readings = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         tempText = metricCard("温度", "--.- ℃")
@@ -297,31 +312,36 @@ class MainActivity : Activity() {
         } catch (_: Exception) {}
     }
 
-    private fun applySystemBarInsets(scroll: ScrollView) {
+    private fun applySystemBarInsets(scroll: ScrollView, topBar: View? = null) {
         scroll.clipToPadding = false
-        scroll.setOnApplyWindowInsetsListener { view, insets ->
-            val top: Int
-            val bottom: Int
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val sysBars = insets.getInsets(android.view.WindowInsets.Type.systemBars())
-                val ime = insets.getInsets(android.view.WindowInsets.Type.ime())
-                top = sysBars.top
-                bottom = maxOf(sysBars.bottom, ime.bottom)
+        val root = (scroll.parent as? View) ?: scroll
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            val sysBars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                insets.getInsets(android.view.WindowInsets.Type.systemBars())
             } else {
                 @Suppress("DEPRECATION")
-                run {
-                    top = insets.systemWindowInsetTop
-                    bottom = insets.systemWindowInsetBottom
-                }
+                android.graphics.Insets.of(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
             }
-            view.setPadding(0, top, 0, bottom)
+            val ime = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                insets.getInsets(android.view.WindowInsets.Type.ime())
+            } else {
+                android.graphics.Insets.NONE
+            }
+
+            if (topBar != null) {
+                topBar.setPadding(dp(14), sysBars.top + dp(10), dp(8), dp(10))
+                scroll.setPadding(0, 0, 0, maxOf(sysBars.bottom, ime.bottom))
+            } else {
+                scroll.setPadding(0, sysBars.top, 0, maxOf(sysBars.bottom, ime.bottom))
+            }
+
             val currentFocused = window.currentFocus
             if (currentFocused != null && currentFocused is EditText) {
                 scrollToFocusedView(scroll, currentFocused)
             }
             insets
         }
-        scroll.requestApplyInsets()
+        root.requestApplyInsets()
     }
 
     private fun showSettingsMenu(anchor: View) {
@@ -334,13 +354,44 @@ class MainActivity : Activity() {
 
     private fun openSettingsScreen() {
         showingSettings = true
-        val scroll = ScrollView(this)
-        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 18, 20, 24); setBackgroundColor(0xFFFAF7FC.toInt()) }
+        val rootLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(0xFFFAF7FC.toInt())
+        }
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(0xFF6200EE.toInt())
+            setPadding(dp(14), dp(10), dp(8), dp(10))
+        }
+        val backButton = Button(this).apply {
+            text = "←"
+            textSize = 22f
+            minWidth = dp(48)
+            isAllCaps = false
+            setTextColor(0xFFFFFFFF.toInt())
+            background = roundedBackground(0xFF6200EE.toInt())
+            setOnClickListener { buildMainScreen() }
+        }
+        top.addView(backButton)
+        top.addView(label("設定値入力", 20, true).apply { setTextColor(0xFFFFFFFF.toInt()) }, LinearLayout.LayoutParams(0, -2, 1f))
+        rootLayout.addView(top)
+
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+        }
+        val page = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 18, 20, 24)
+            setBackgroundColor(0xFFFAF7FC.toInt())
+        }
         scroll.addView(page)
-        applySystemBarInsets(scroll)
-        setContentView(scroll)
-        page.addView(actionButton("← メイン画面に戻る", 0xFFBDBDBD.toInt()) { buildMainScreen() })
-        page.addView(label("設定値入力", 26, true))
+        rootLayout.addView(scroll)
+
+        applySystemBarInsets(scroll, top)
+        setContentView(rootLayout)
+
         page.addView(section("SwitchBot API設定"))
         page.addView(label("保存済みの認証情報は伏字（********）で表示します。", 12, false))
         tokenField = secretInput().apply {
